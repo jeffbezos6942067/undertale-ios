@@ -1,0 +1,57 @@
+name: Build Butterscotch iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Butterscotch
+        uses: actions/checkout@v4
+
+      - name: Clone SDL3 (release-3.4.16)
+        run: |
+          mkdir -p deps
+          git clone --depth 1 --branch release-3.4.16 https://github.com/libsdl-org/SDL.git deps/SDL
+
+      - name: Create Dummy Game Dir
+        run: |
+          mkdir -p dummy_game
+          touch dummy_game/data.win
+
+      - name: Configure CMake for iOS
+        run: |
+          cmake -B build-ios -G Xcode -DPLATFORM=ios \
+            -DSDL3_SOURCE_DIR=$PWD/deps/SDL \
+            -DGAME_DIR=$PWD/dummy_game \
+            -DIOS_APP_NAME="Undertale" \
+            -DIOS_BUNDLE_ID=com.butterscotch.undertale \
+            -DIOS_DEVELOPMENT_TEAM=0000000000
+
+      - name: Build Unsigned Release App
+        run: |
+          xcodebuild -project build-ios/*.xcodeproj \
+            -scheme butterscotch \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package into IPA
+        run: |
+          mkdir -p Payload
+          APP_PATH=$(find build-ios -name "butterscotch.app" -type d | head -n 1)
+          cp -r "$APP_PATH" Payload/
+          rm -f Payload/butterscotch.app/data.win
+          zip -r butterscotch-blank.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: butterscotch-blank-ipa
+          path: butterscotch-blank.ipa
